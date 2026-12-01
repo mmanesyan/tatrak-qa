@@ -1,6 +1,6 @@
 # Tatrak Android smoke test cases
 
-Status: emulator execution completed on Tatrak 0.5.0, Android 12/API 31. See
+Status: the original 12 cases completed on Tatrak 0.5.0, Android 12/API 31. See
 [RUN_RESULTS.md](RUN_RESULTS.md) for the final per-case evidence.
 Target source: `Tatrak-dev`, commit `16a1fb69d09f1236deec2e1672c0eb5f9c9ceb3b`.
 
@@ -98,5 +98,5 @@ network available and do not prove offline database recovery. Editing checks the
 not removal from edit history or server storage. The draft case requires an initially empty composer
 and preserves any pre-existing draft by failing that precondition before typing.
 
-For the broader prioritized catalogue, including cases not yet automated, see
-[REGRESSION_CASES.md](REGRESSION_CASES.md).
+The [regression catalogue](REGRESSION_CASES.md) links each automated scenario to its pytest module.
+[TESTING.md](TESTING.md) describes the fresh-login, extra-chat, server restart, and backup fixtures.

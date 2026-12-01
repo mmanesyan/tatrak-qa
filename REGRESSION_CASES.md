@@ -1,8 +1,25 @@
 # Tatrak regression catalogue
 
-This catalogue complements the twelve executable pytest cases described in [TEST_CASES.md](TEST_CASES.md).
-Every case below is specified for future automation or manual execution; none is currently implemented
-as a pytest test. They are not counted as passing or skipped automated coverage.
+This catalogue complements the original twelve executable pytest cases described in
+[TEST_CASES.md](TEST_CASES.md). The table lists automated coverage. TC-BACKUP-001 covers text
+history and post-restore messaging. TC-OMEMO-001 covers encrypted text and the receiving peer's key
+details. Attachment restoration and verification of OMEMO attachment encryption remain manual cases.
+
+| Cases | Automated test module |
+| --- | --- |
+| TC-AUTH-002–004 | [tests/test_login.py](tests/test_login.py) |
+| TC-NET-001, TC-NET-002, TC-HIST-002 | [tests/test_offline_workflows.py](tests/test_offline_workflows.py) |
+| TC-MSG-002, TC-MSG-004–006, TC-SEARCH-001–003, TC-DRAFT-002, TC-ARCHIVE-001–002 | [tests/test_chat_workflows.py](tests/test_chat_workflows.py) |
+| TC-NOTIFY-001 | [tests/test_notifications.py](tests/test_notifications.py) |
+| TC-NET-003 | [tests/test_server_reconnect.py](tests/test_server_reconnect.py) |
+| TC-BACKUP-001 (text history), TC-BACKUP-002 | [tests/test_backup_workflows.py](tests/test_backup_workflows.py) |
+| TC-MEDIA-001 | [tests/test_media_workflows.py](tests/test_media_workflows.py) |
+| TC-OMEMO-001 (text) | [tests/test_omemo_workflows.py](tests/test_omemo_workflows.py) |
+| TC-ACCOUNT-001 | [tests/test_account_workflows.py](tests/test_account_workflows.py) |
+
+The first 17 catalogue additions passed in emulator runs on December 1, 2026, using Tatrak 0.5.0,
+Android 12/API 31, Appium 3.1.0 and isolated Prosody fixtures. The new cases were run across
+separate batches. See [TESTING.md](TESTING.md) for the required fixtures.
 
 P0: blocks essential messaging, access, or data integrity. P1: important release regression.
 Run P0 cases before release, then the P1 cases relevant to changed functionality.

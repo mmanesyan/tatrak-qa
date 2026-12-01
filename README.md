@@ -1,11 +1,11 @@
 # Tatrak Android QA
 
 Standalone Python/pytest + Appium tests for the native Tatrak Android application.
-The latest recorded emulator run passed all **12 implemented cases** on Tatrak 0.5.0,
+The suite contains **34 automated cases**. The original 12 passed on Tatrak 0.5.0,
 Android 12/API 31. See [run results and scope](RUN_RESULTS.md).
 
 - [Test cases](TEST_CASES.md): implemented smoke and regression assertions.
-- [Regression catalogue](REGRESSION_CASES.md): additional specified cases awaiting automation.
+- [Regression catalogue](REGRESSION_CASES.md): prioritized cases and their automation status.
 - [Setup and execution](TESTING.md): SDK, emulators, accounts, Appium and run commands.
 - [Appium environment](setup/appium-environment.md) and [test chat fixtures](setup/test-chat-fixtures.md).
 
@@ -19,7 +19,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest --collect-only -q
 ```
 
-Collection lists twelve cases. A plain `pytest` run skips device tests; passing `--run-e2e`
+Collection lists 34 cases. A plain `pytest` run skips device tests. Passing `--run-e2e`
 and configuring devices is required for real application checks.
 
 ## Application and device setup
@@ -64,8 +64,10 @@ source scripts/env.sh
   --primary-contact friend --peer-contact tester -v
 ```
 
-This runs eleven messaging/regression cases. Run the login case separately as described in
-[TESTING.md](TESTING.md). Tests preserve application data and leave generated messages in test chats.
+This runs messaging cases for the two configured accounts. Three cases require a second chat on
+the primary device, and three offline cases require explicit emulator network controls. Run login
+cases separately as described in [TESTING.md](TESTING.md). Tests preserve application data and
+leave generated messages in test chats.
 Use dedicated test accounts only; credentials for login come from environment variables.
 
 ## Repository contents

@@ -14,8 +14,9 @@ def pytest_addoption(parser):
     for name, default in (
         ("appium-url", "http://127.0.0.1:4723"),
         ("app-package", "am.cyberhayq.chat"),
-        ("primary-udid", None), ("peer-udid", None), ("login-udid", None),
-        ("primary-contact", None), ("peer-contact", None),
+        ("primary-udid", None), ("peer-udid", None), ("login-udid", None), ("restore-udid", None),
+        ("primary-contact", None), ("peer-contact", None), ("other-contact", None),
+        ("other-peer-udid", None), ("other-peer-contact", None), ("first-account", None), ("second-account", None),
     ):
         group.addoption(f"--{name}", default=os.getenv("TATRAK_" + name.upper().replace("-", "_"), default))
     group.addoption("--ui-timeout", type=float, default=30)
@@ -23,6 +24,10 @@ def pytest_addoption(parser):
                     help="Explicit SHA-256 pin for the isolated local QA server certificate")
     group.addoption("--setup-mode", choices=("easy", "advanced"), default=None,
                     help="Explicit security mode for a fresh login test installation")
+    group.addoption("--allow-emulator-network-toggle", action="store_true",
+                    help="Allow selected cases to temporarily disable Wi-Fi and mobile data on a dedicated emulator")
+    group.addoption("--allow-qa-server-restart", action="store_true",
+                    help="Allow TC-NET-003 to stop and start the dedicated local Prosody container")
     group.addoption("--artifacts-dir", default="artifacts")
 
 
@@ -112,6 +117,16 @@ def chat_pair(request, session_factory):
     first.open_chat(primary_contact)
     second.open_chat(peer_contact)
     return first, second, primary_contact
+
+
+@pytest.fixture
+def other_contact(request):
+    contact = request.config.getoption("--other-contact")
+    if not contact:
+        pytest.skip("Configure --other-contact for the separate disposable chat")
+    if contact == request.config.getoption("--primary-contact"):
+        pytest.fail("--other-contact must identify a different disposable chat", pytrace=False)
+    return contact
 
 
 @pytest.fixture

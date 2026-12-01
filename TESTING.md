@@ -10,7 +10,7 @@ The suite has been executed against Tatrak 0.5.0 on Android 12/API 31 x86_64 emu
 Runtime validation corrected the main-list sentinel, the avatar Skip selector, and message matching
 for Unicode/newlines. Message bodies are compared against native TextView values, excluding the
 EditText composer. See [RUN_RESULTS.md](RUN_RESULTS.md) for actual results and evidence.
-Other Android versions, themes, locales and the unimplemented regression catalogue remain untested.
+The regression catalogue records which scenarios have executable cases and which are manual.
 
 ## Re-run in this prepared workspace
 
@@ -25,15 +25,15 @@ adb devices -l
   --junitxml artifacts/messaging-results.xml -v
 ```
 
-This runs all eleven two-device tests. The separate login test needs an initial-state installation.
+This selects the two-device tests. Search and draft isolation cases that use a second chat need
+`--other-contact`. Offline cases need `--allow-emulator-network-toggle`. Server restart needs
+`--allow-qa-server-restart`. First-login and backup tests use separate initial-state installations.
 After stopping the environment, start the existing server with `podman start tatrak-qa-prosody`,
 start A/B with `bash scripts/start-emulators.sh`, and run Appium in another terminal after sourcing
 `scripts/env.sh`: `appium --address 127.0.0.1 --port 4723`.
 
-Verified locally: all twelve cases collect (including nine marked `regression`), the default run skips
-all twelve device tests, dependency
-consistency passes `pip check`, Python files compile, and an explicit E2E run without serials fails
-with `Missing --primary-udid` before opening a device session.
+The suite collects 34 cases. The default run skips device tests. Messaging requires explicit device
+serials before Appium creates a session.
 
 ## Install test tools
 
@@ -108,7 +108,7 @@ unexpected dialogs intentionally fail for inspection.
 ## Collect tests and run
 
 ```sh
-# Safe without devices: lists all twelve cases.
+# Safe without devices: lists all 34 cases.
 .venv/bin/python -m pytest --collect-only -q
 
 # Safe without devices: reports E2E cases as skipped.
@@ -119,18 +119,103 @@ unexpected dialogs intentionally fail for inspection.
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
   --primary-contact friend --peer-contact tester -v
 
-# Nine additional regression checks using the same two-device fixtures.
+# Messaging regression checks using the same two-device fixtures.
 .venv/bin/python -m pytest --run-e2e -m regression \
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
   --primary-contact friend --peer-contact tester -v
 ```
 
-The regression run covers five message payload variants, editing on the peer, incoming history after
-restart, draft preservation on navigation and an empty composer's Send action. Start draft/empty-composer
-cases with an empty composer and no pending attachment, recording, or edit state. Draft cleanup runs
-after failure evidence is captured and persists removal of only the generated draft. Editing requires
-ordinary correctable outgoing text in a one-to-one chat; imported special message formats are excluded.
-Use `-m messaging` for all eleven two-device cases. Run the initial-state login case separately.
+Use `-m messaging` to select all two-device cases. The extra chat cases for search scope, global
+search, and draft isolation need a visible, unarchived one-to-one chat with a different disposable
+contact on the primary device. Pass its unique display name as `--other-contact` or
+`TATRAK_OTHER_CONTACT`. Both chats must be ready to send without trust or first-contact prompts.
+Keep both test chats' composers empty for draft and search cases.
+Draft cleanup removes only generated drafts. Archive cases restore the chat to the main list, including
+after a failed assertion. Use a default English UI with the archive available from the navigation menu.
+The retraction case removes a message generated for the test and requires support for deletion on
+both clients. The selection case writes generated text to the primary device's clipboard.
+The notification case needs permission to display notifications on the primary device and a chat
+configured to show message previews.
+
+Run offline cases using two dedicated emulators with both accounts connected, the primary device's
+airplane mode off, and Appium reachable independently of the guest network:
+
+```sh
+.venv/bin/python -m pytest --run-e2e -m offline --allow-emulator-network-toggle \
+  --primary-udid emulator-5554 --peer-udid emulator-5556 \
+  --primary-contact friend --peer-contact tester -v
+```
+
+The offline tests temporarily disable Wi-Fi and mobile data on the primary emulator and restore the
+initial settings during cleanup. Use an XMPP endpoint reached over the emulator's guest network.
+Start with ordinary text chats and a responsive server. Use `--ui-timeout 60` if reconnects are slow.
+
+## Restart the isolated server
+
+Use the two signed-in QA devices and the running, loopback-only `tatrak-qa-prosody` Podman container.
+The case checks message delivery before and after the interruption, as well as visibility of the
+existing conversation while the server is down. Cleanup restarts the test container if needed.
+
+```sh
+.venv/bin/python -m pytest --run-e2e -m server_restart --allow-qa-server-restart \
+  --primary-udid emulator-5554 --peer-udid emulator-5556 \
+  --primary-contact friend --peer-contact tester --ui-timeout 65 -v
+```
+
+## Export and restore a backup
+
+Use the two messaging QA emulators plus a third fresh emulator with Tatrak installed. Leave the
+source app's backup location at the default `Download/Tatrak/Backup` and keep its backup notifications
+enabled. Provide the source QA account as `TATRAK_BACKUP_JID` and `TATRAK_BACKUP_PASSWORD` and use
+the test server certificate fingerprint as `QA_CERT_SHA256`.
+
+The test exports through the app and imports through Android's file picker. It tries a wrong
+password and a corrupted copy before importing the valid backup. It verifies the fixture message
+offline, enables the restored account if necessary, and exchanges new messages with the peer after
+reconnecting. The restore emulator ends with the disposable account installed. Use a fresh restore
+installation for each run.
+
+```sh
+.venv/bin/python -m pytest --run-e2e -m backup --allow-emulator-network-toggle \
+  --primary-udid emulator-5554 --peer-udid emulator-5556 --restore-udid emulator-5562 \
+  --primary-contact friend --peer-contact tester --setup-mode easy \
+  --test-server-sha256 "$QA_CERT_SHA256" --ui-timeout 60 -v
+```
+
+## Media and OMEMO
+
+Use two dedicated QA emulators on the isolated server with the upload component available and
+automatic downloads off for the media case. Use the English UI with empty composers. The media
+test generates a PNG, selects it in Android's file picker, downloads it on the peer and checks both
+the displayed colors and the saved bytes. The OMEMO test uses chats already set to OMEMO and trusted
+peer keys. It checks the decrypted messages and each recipient's Message info sheet.
+
+```sh
+.venv/bin/python -m pytest --run-e2e -m 'media or omemo' \
+  --primary-udid emulator-5554 --peer-udid emulator-5556 \
+  --primary-contact friend --peer-contact tester -v
+```
+
+## Account isolation
+
+Use a primary QA emulator with two enabled accounts and **Floating bars** enabled under Appearance.
+Give each account its own mutually subscribed contact on a separate signed-in peer emulator, with
+visible one-to-one chats. Pass the account labels from the **Profile** long-press menu and the contact
+display names from all three chat lists. Keep the composers empty and the chats ready to send.
+
+```sh
+.venv/bin/python -m pytest --run-e2e -m accounts \
+  --primary-udid emulator-5564 --peer-udid emulator-5556 --other-peer-udid emulator-5566 \
+  --first-account qa-scope-a-72 --second-account qa-scope-b-72 \
+  --primary-contact friend --other-contact qa-scope-peer-72 \
+  --peer-contact qa-scope-a-72 --other-peer-contact qa-scope-b-72 -v
+```
+
+The case checks that each account's filter shows its own chat, and exchanges separate messages and
+replies using the two peer devices. The [chat fixtures](setup/test-chat-fixtures.md) describe seeding
+additional disposable account pairs.
+
+## First login
 
 For login, provide `TATRAK_LOGIN_JID` and `TATRAK_LOGIN_PASSWORD` as environment variables using your
 shell or CI secret store. Do not put passwords in command-line arguments or committed files.
@@ -153,8 +238,23 @@ unknown certificates are not automatically accepted. The successful login run us
 `Tatrak_QA_Login` emulator and disposable `qa-login@10.0.2.2` account. That installation is now signed
 in; prepare a fresh dedicated installation before repeating the first-login test.
 
+The negative cases share the login fixture. Use a separate fresh installation for each invocation, and
+select a single case by node ID. For example:
+
+```sh
+.venv/bin/python -m pytest --run-e2e \
+  tests/test_login.py::test_login_rejects_wrong_password \
+  --login-udid emulator-5558 --setup-mode easy --test-server-sha256 "$QA_CERT_SHA256" -v
+```
+
+Set `QA_CERT_SHA256` to the certificate fingerprint obtained above. Use it for wrong or empty
+password cases when the isolated server's certificate is untrusted. For the certificate rejection
+case, use a fresh installation where the
+specified server certificate triggers a prompt. That case clicks Cancel and verifies the trust error.
+
 Device/contact/server/package options can also be set as `TATRAK_PRIMARY_UDID`, `TATRAK_PEER_UDID`,
-`TATRAK_LOGIN_UDID`, `TATRAK_PRIMARY_CONTACT`, `TATRAK_PEER_CONTACT`, `TATRAK_APPIUM_URL`, and
+`TATRAK_LOGIN_UDID`, `TATRAK_RESTORE_UDID`, `TATRAK_PRIMARY_CONTACT`, `TATRAK_PEER_CONTACT`,
+`TATRAK_OTHER_CONTACT`, `TATRAK_APPIUM_URL`, and
 `TATRAK_APP_PACKAGE`. Default package: `am.cyberhayq.chat`; launcher:
 `eu.siacs.conversations.ui.ConversationActivity`.
 
@@ -178,5 +278,4 @@ addresses, messages, and device logs; inspect them before sharing. They are excl
 The login flow has native resource IDs. Compose chat controls use accessibility labels and a scoped
 EditText rather than CSS selectors. Validate locators with a live UI hierarchy before claiming coverage.
 See [TEST_CASES.md](TEST_CASES.md) for exact assertions, preconditions, and coverage limits.
-The additional manual/future-automation catalogue is in [REGRESSION_CASES.md](REGRESSION_CASES.md);
-those entries are not executable pytest coverage.
+[REGRESSION_CASES.md](REGRESSION_CASES.md) records both automated and manual catalogue cases.

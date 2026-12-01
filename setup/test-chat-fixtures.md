@@ -6,12 +6,20 @@ rosters and message archives. See [TESTING.md](../TESTING.md) for container crea
 
 `scripts/seed-test-chats.py` runs inside that container using its installed slixmpp package.
 It connects only to container localhost, validates TLS against the exact local certificate with
-hostname checks enabled, and touches the fixed `tester` and `friend` fixture accounts.
+hostname checks enabled. It defaults to the `tester` and `friend` fixture accounts.
 The password `secret123` is a public, disposable test-server default, not a personal credential.
 
 ```sh
 podman cp scripts/seed-test-chats.py tatrak-qa-prosody:/seed-test-chats.py
 podman exec tatrak-qa-prosody python3 /seed-test-chats.py
+```
+
+For account isolation, register the additional disposable users on the local QA server first.
+Seed each mutual pair by passing its two usernames. The fixture uses the local test-server password.
+
+```sh
+podman exec -i tatrak-qa-prosody python3 - qa-scope-a-72 friend < scripts/seed-test-chats.py
+podman exec -i tatrak-qa-prosody python3 - qa-scope-b-72 qa-scope-peer-72 < scripts/seed-test-chats.py
 ```
 
 The script sets mutual contact display names (`friend` and `tester`), establishes `both`

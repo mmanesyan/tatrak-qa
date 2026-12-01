@@ -61,6 +61,23 @@ Other Android versions, physical devices, alternate themes/locales, offline reco
 History checks kept the network available. Text checks compare content, not font/glyph rendering. Encryption properties and receipt/duplicate guarantees are not asserted by this suite.
 The Android application source was not modified. Test harness changes were checked by a read-only review and real emulator reruns.
 
+## Additional full-flow checks
+
+Recorded on December 1, 2026, on the Tatrak 0.5.0 APK with Android 12/API 31 emulators.
+
+| Case | Result | JUnit XML |
+| --- | --- | --- |
+| TC-NET-003 · Exchange messages after a Prosody restart | Passed | `artifacts/server-restart-results.xml` |
+| TC-BACKUP-001/002 · Reject a wrong password and corrupt backup, restore text history offline, and exchange new messages | Passed | `artifacts/backup-flow-results.xml` |
+| TC-HIST-002 · Read history after an offline restart | Passed on rerun | `artifacts/offline-restore-regression-results.xml` |
+| TC-MEDIA-001 · Upload, download, display, and save a generated PNG | Passed | `artifacts/media-omemo-results.xml` |
+| TC-OMEMO-001 (text) · Exchange encrypted messages and inspect both receiving keys | Passed | `artifacts/media-omemo-results.xml` |
+| TC-ACCOUNT-001 · Switch accounts and exchange separate messages with each peer | Passed | `artifacts/account-flow-results.xml` |
+
+The backup run used two messaging emulators and a fresh third emulator. Account isolation used a
+dual-account emulator and two peers. Attachment restoration and OMEMO key changes are listed as
+manual checks in the regression catalogue.
+
 ## Repeat the two-device suite
 
 ```sh

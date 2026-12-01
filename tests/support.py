@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import uuid
 
@@ -19,6 +20,60 @@ def text_locator(value: str) -> tuple[str, str]:
 
 def unique_message(label: str) -> str:
     return f"tatrak-qa-{label}-{uuid.uuid4().hex}"
+
+
+def accessibility(label: str) -> tuple[str, str]:
+    return AppiumBy.ACCESSIBILITY_ID, label
+
+
+class EmulatorNetwork:
+    def __init__(self, serial, timeout):
+        self.serial = serial
+        self.timeout = timeout
+        assert self.adb("getprop", "ro.kernel.qemu") == "1", "ADB target is not an Android emulator"
+        assert self.adb("settings", "get", "global", "airplane_mode_on") == "0", (
+            "Precondition: turn off airplane mode on the dedicated emulator"
+        )
+        self.wifi = self.adb("settings", "get", "global", "wifi_on")
+        self.data = self.adb("settings", "get", "global", "mobile_data")
+        assert {self.wifi, self.data} <= {"0", "1"}, "Could not record the initial emulator radio settings"
+        assert self.online(), "Precondition: the dedicated emulator must start online"
+        self.changed = False
+
+    def adb(self, *command):
+        return subprocess.check_output(
+            ["adb", "-s", self.serial, "shell", *command], text=True, timeout=10,
+        ).strip()
+
+    def online(self):
+        status = self.adb("dumpsys", "connectivity")
+        match = re.search(r"(?m)^\s*Active default network:\s*(none|\d+)\s*$", status)
+        assert match, "Could not read the emulator's active default network"
+        return match[1] != "none"
+
+    def set_radios(self, wifi, data):
+        # Attempt both settings even when restoring after a partial ADB failure.
+        try:
+            self.adb("svc", "wifi", "enable" if wifi == "1" else "disable")
+        finally:
+            self.adb("svc", "data", "enable" if data == "1" else "disable")
+
+    def wait_for(self, online):
+        WebDriverWait(self, self.timeout, poll_frequency=0.3).until(
+            lambda network: network.online() == online,
+            message=f"Emulator did not reach the requested online={online} state",
+        )
+
+    def disconnect(self):
+        self.changed = True
+        self.set_radios("0", "0")
+        self.wait_for(online=False)
+
+    def restore(self):
+        if self.changed:
+            self.set_radios(self.wifi, self.data)
+            self.wait_for(online=True)
+            self.changed = False
 
 
 class Tatrak:
@@ -45,6 +100,11 @@ class Tatrak:
         except StaleElementReferenceException:
             return False
 
+    def wait_hidden(self, locator):
+        WebDriverWait(self.driver, self.timeout, poll_frequency=0.3).until_not(
+            lambda _: self.has(locator), message=f"Element is still visible: {locator}",
+        )
+
     def text(self, value: str):
         return self.visible(text_locator(value))
 
@@ -54,15 +114,19 @@ class Tatrak:
     def resource(self, name: str):
         return self.visible((AppiumBy.ID, f"{self.package}:id/{name}"))
 
+    def pick_download(self, filename: str):
+        if not self.has(text_locator(filename)):
+            self.visible(accessibility("Show roots")).click()
+            self.visible((AppiumBy.XPATH, '//*[@resource-id="android:id/title" and @text="Downloads"]')).click()
+        self.tap_text(filename)
+
     def composer(self):
         # Composer.kt uses one BasicTextField, exposed by Android as EditText.
         return self.visible((AppiumBy.CLASS_NAME, "android.widget.EditText"))
 
-    def open_chat(self, contact_label: str):
-        # Return from an already open conversation using its explicit Back action.
-        # The known contact is then selected from the visible chat list, never by coordinates.
-        back = (AppiumBy.ACCESSIBILITY_ID, "Back")
-        new_chat = (AppiumBy.ACCESSIBILITY_ID, "New chat")
+    def open_chat_list(self):
+        back = accessibility("Back")
+        new_chat = accessibility("New chat")
         WebDriverWait(self.driver, self.timeout, poll_frequency=0.3).until(
             lambda _: self.has(back) or self.has(new_chat),
             message="Expected the Chats list or an open conversation",
@@ -70,6 +134,9 @@ class Tatrak:
         if self.has(back):
             self.visible(back).click()
         self.visible(new_chat)
+
+    def open_chat(self, contact_label: str):
+        self.open_chat_list()
         self.tap_text(contact_label)
         self.composer()
 

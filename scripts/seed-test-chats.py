@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Seed only the isolated Tatrak QA server; execute inside its Prosody container."""
 
+import argparse
 import asyncio
 import inspect
 import json
+import re
 import ssl
 import uuid
 
@@ -58,9 +60,9 @@ class SeedClient(slixmpp.ClientXMPP):
             self.received.set()
 
 
-async def seed():
+async def seed(first, second):
     token = f"tatrak-qa-bootstrap-{uuid.uuid4().hex}"
-    clients = [SeedClient("tester", "friend", token), SeedClient("friend", "tester", token)]
+    clients = [SeedClient(first, second, token), SeedClient(second, first, token)]
     try:
         await asyncio.gather(*(client.connect(host="127.0.0.1", port=5222) for client in clients))
         await asyncio.wait_for(asyncio.gather(*(client.ready.wait() for client in clients)), 35)
@@ -68,7 +70,7 @@ async def seed():
             if client.error:
                 raise RuntimeError(f"{client.seed_username}: {client.error}")
             client.send_presence(pto=client.peer, ptype="subscribe")
-            # Both fixed QA accounts explicitly authorize each other's subscription.
+            # Both QA accounts explicitly authorize each other's subscription.
             client.send_presence(pto=client.peer, ptype="subscribed")
 
         # Poll the authoritative server roster, rather than assuming stanza submission
@@ -100,4 +102,10 @@ async def seed():
 
 
 if __name__ == "__main__":
-    asyncio.run(asyncio.wait_for(seed(), 70))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("first", nargs="?", default="tester", help="First disposable username on the local server")
+    parser.add_argument("second", nargs="?", default="friend", help="Second disposable username on the local server")
+    args = parser.parse_args()
+    if args.first == args.second or not all(re.fullmatch(r"[a-z0-9-]+", name) for name in (args.first, args.second)):
+        parser.error("Provide two distinct local QA usernames containing only lowercase letters, digits, or hyphens")
+    asyncio.run(asyncio.wait_for(seed(args.first, args.second), 70))
