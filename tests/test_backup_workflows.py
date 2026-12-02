@@ -49,23 +49,8 @@ def backup_devices(request, session_factory):
 
 
 def select_backup_settings(app):
-    from tests.support import accessibility, text_locator
-
-    app.open_chat_list()
-    app.visible(accessibility("Open menu")).click()
-    app.tap_text("Settings")
-    label = text_locator("Backup & Restore")
-    size = app.driver.get_window_size()
-    for _ in range(5):
-        if app.has(label):
-            app.visible(label).click()
-            return
-        app.driver.execute_script("mobile: scrollGesture", {
-            "left": 10, "top": size["height"] // 5,
-            "width": size["width"] - 20, "height": size["height"] // 2,
-            "direction": "down", "percent": 0.8,
-        })
-    pytest.fail("Could not open Backup & Restore settings")
+    app.open_settings()
+    app.scroll_to("Backup & Restore").click()
 
 
 def allow_storage(app):
@@ -90,29 +75,36 @@ def export_backup(app, serial, jid):
     from tests.support import text_locator
 
     select_backup_settings(app)
-    before = backup_entries(serial)
-    app.tap_text("Create backup")
-    started = (AppiumBy.XPATH, '//*[contains(@text, "The backup has been started")]')
-
-    def backup_started(_):
-        allow_storage(app)
-        return app.has(started)
-
-    WebDriverWait(app.driver, app.timeout, poll_frequency=0.3).until(backup_started)
-    app.visible((AppiumBy.ID, "android:id/button1")).click()
-    app.driver.open_notifications()
-    completed = text_locator("Your backup has been created")
-
-    def exported(_):
-        files = sorted(file for file in backup_entries(serial) - before if file.name.startswith(f"{jid}."))
-        return files[0] if len(files) == 1 and app.has(completed) else False
-
+    app.text("Tatrak: everything, restorable only in Tatrak")
+    include_media = "Include photos and files"
+    originally_enabled = app.switch_preference(include_media, True)
     try:
-        return WebDriverWait(app.driver, app.timeout, poll_frequency=0.3).until(
-            exported, message="Expected a new completed backup for the source QA account",
-        )
+        before = backup_entries(serial)
+        app.tap_text("Create backup")
+        started = (AppiumBy.XPATH, '//*[contains(@text, "The backup has been started")]')
+
+        def backup_started(_):
+            allow_storage(app)
+            return app.has(started)
+
+        WebDriverWait(app.driver, app.timeout, poll_frequency=0.3).until(backup_started)
+        app.visible((AppiumBy.ID, "android:id/button1")).click()
+        app.driver.open_notifications()
+        completed = text_locator("Your backup has been created")
+
+        def exported(_):
+            files = sorted(file for file in backup_entries(serial) - before if file.name.startswith(f"{jid}."))
+            return files[0] if len(files) == 1 and app.has(completed) else False
+
+        try:
+            return WebDriverWait(app.driver, app.timeout, poll_frequency=0.3).until(
+                exported, message="Expected a new completed backup for the source QA account",
+            )
+        finally:
+            app.driver.press_keycode(4)  # Close the notification shade.
     finally:
-        app.driver.press_keycode(4)  # Close the notification shade.
+        if not originally_enabled:
+            app.switch_preference(include_media, False)
         app.restart()
 
 
@@ -156,11 +148,14 @@ def submit_backup_password(app, password):
     app.visible((AppiumBy.ID, "android:id/button1")).click()
 
 
-def test_backup_restores_history_and_rejects_bad_inputs(backup_devices, chat_pair, request):
-    """TC-BACKUP-001/002: reject bad backups, restore history offline, then send again."""
+def test_backup_restores_history_and_rejects_bad_inputs(backup_devices, chat_pair, request, tmp_path):
+    """TC-BACKUP-001/002: reject bad backups, restore text and media offline, then send again."""
     from selenium.webdriver.support.ui import WebDriverWait
     from tests.support import accessibility, text_locator, unique_message
     from tests.test_login import accept_pinned_certificate
+    from tests.test_media_workflows import (
+        download_image, make_fixture_image, send_attachment, staged_attachment, verify_saved_image,
+    )
 
     target, network, jid, password = backup_devices
     source, peer, contact = chat_pair
@@ -168,6 +163,11 @@ def test_backup_restores_history_and_rejects_bad_inputs(backup_devices, chat_pai
     marker = unique_message("backed-up-history")
     source.send(marker)
     peer.message(marker)
+    png = make_fixture_image(marker)
+    with staged_attachment(source_serial, tmp_path / f"{marker}.png", png) as filename:
+        send_attachment(source, filename)
+        download_image(peer, marker, len(png))
+        verify_saved_image(peer, request.config.getoption("--peer-udid"), marker, png)
     exported = export_backup(source, source_serial, jid)
     target_file = DOWNLOADS / f"qa-restore-{uuid.uuid4().hex}.ceb"
 
@@ -211,30 +211,33 @@ def test_backup_restores_history_and_rejects_bad_inputs(backup_devices, chat_pai
                 target.driver.press_keycode(4)  # Dismiss the advisory without changing Android settings.
             target.open_chat(contact)
             target.message(marker)
+            verify_saved_image(target, network.serial, marker, png)
             assert not network.online(), "Restored history must be visible before a server connection"
 
             source.driver.terminate_app(source.package)
-            network.restore()
-            disabled = text_locator("You have disabled this account")
-            if target.has(disabled):
-                target.tap_text("Enable")
+            try:
+                network.restore()
+                disabled = text_locator("You have disabled this account")
+                if target.has(disabled):
+                    target.tap_text("Enable")
 
-            def reconnected(_):
-                return (not accept_pinned_certificate(target, request)
-                        and not target.has(disabled)
-                        and target.has(accessibility("Online")))
+                def reconnected(_):
+                    return (not accept_pinned_certificate(target, request)
+                            and not target.has(disabled)
+                            and target.has(accessibility("Online")))
 
-            WebDriverWait(target.driver, target.timeout, poll_frequency=0.3).until(
-                reconnected, message="The restored account did not receive the peer's online presence",
-            )
-            new_message = unique_message("after-backup-restore")
-            target.send(new_message)
-            peer.message(new_message)
-            reply = unique_message("reply-after-backup-restore")
-            peer.send(reply)
-            target.message(reply)
-            target.driver.terminate_app(target.package)
-            source.driver.activate_app(source.package)
+                WebDriverWait(target.driver, target.timeout, poll_frequency=0.3).until(
+                    reconnected, message="The restored account did not receive the peer's online presence",
+                )
+                new_message = unique_message("after-backup-restore")
+                target.send(new_message)
+                peer.message(new_message)
+                reply = unique_message("reply-after-backup-restore")
+                peer.send(reply)
+                target.message(reply)
+            finally:
+                target.driver.terminate_app(target.package)
+                source.driver.activate_app(source.package)
         finally:
             try:
                 network.adb("rm", "-f", str(target_file))

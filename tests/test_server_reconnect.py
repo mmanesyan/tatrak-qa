@@ -1,4 +1,3 @@
-import json
 import socket
 import subprocess
 
@@ -21,24 +20,6 @@ def xmpp_port_open():
             return True
     except OSError:
         return False
-
-
-@pytest.fixture
-def running_qa_server(request):
-    if not request.config.getoption("--allow-qa-server-restart"):
-        pytest.skip("Server restart case requires --allow-qa-server-restart")
-
-    container, = json.loads(podman("inspect", "--type", "container", SERVER))
-    assert container["ImageName"].split(":", 1)[0] == "localhost/tatrak-qa-prosody"
-    ports = container["HostConfig"]["PortBindings"]
-    assert ports.get("5222/tcp") == [{"HostIp": XMPP_ADDRESS[0], "HostPort": str(XMPP_ADDRESS[1])}]
-    assert container["State"]["Running"] and xmpp_port_open(), "Start the isolated Prosody fixture first"
-
-    yield container["Id"]
-
-    if podman("inspect", "--format", "{{.State.Running}}", container["Id"]).strip() != "true":
-        podman("start", container["Id"])
-        wait_for_xmpp(request, online=True)
 
 
 def wait_for_xmpp(request, online):

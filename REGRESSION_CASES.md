@@ -1,25 +1,28 @@
 # Tatrak regression catalogue
 
 This catalogue complements the original twelve executable pytest cases described in
-[TEST_CASES.md](TEST_CASES.md). The table lists automated coverage. TC-BACKUP-001 covers text
-history and post-restore messaging. TC-OMEMO-001 covers encrypted text and the receiving peer's key
-details. Attachment restoration and verification of OMEMO attachment encryption remain manual cases.
+[TEST_CASES.md](TEST_CASES.md). The first table maps the automated scenarios to Appium cases. See
+[RUN_RESULTS.md](RUN_RESULTS.md) for observed outcomes and [TESTING.md](TESTING.md) for fixture setup.
 
 | Cases | Automated test module |
 | --- | --- |
 | TC-AUTH-002–004 | [tests/test_login.py](tests/test_login.py) |
 | TC-NET-001, TC-NET-002, TC-HIST-002 | [tests/test_offline_workflows.py](tests/test_offline_workflows.py) |
-| TC-MSG-002, TC-MSG-004–006, TC-SEARCH-001–003, TC-DRAFT-002, TC-ARCHIVE-001–002 | [tests/test_chat_workflows.py](tests/test_chat_workflows.py) |
-| TC-NOTIFY-001 | [tests/test_notifications.py](tests/test_notifications.py) |
+| TC-MSG-002, TC-MSG-004–007, TC-SEARCH-001–003, TC-DRAFT-002, TC-ARCHIVE-001–002 | [tests/test_chat_workflows.py](tests/test_chat_workflows.py) |
+| TC-NOTIFY-001–002, TC-PERM-001 | [tests/test_notifications.py](tests/test_notifications.py) |
 | TC-NET-003 | [tests/test_server_reconnect.py](tests/test_server_reconnect.py) |
-| TC-BACKUP-001 (text history), TC-BACKUP-002 | [tests/test_backup_workflows.py](tests/test_backup_workflows.py) |
-| TC-MEDIA-001 | [tests/test_media_workflows.py](tests/test_media_workflows.py) |
-| TC-OMEMO-001 (text) | [tests/test_omemo_workflows.py](tests/test_omemo_workflows.py) |
-| TC-ACCOUNT-001 | [tests/test_account_workflows.py](tests/test_account_workflows.py) |
-
-The first 17 catalogue additions passed in emulator runs on December 1, 2026, using Tatrak 0.5.0,
-Android 12/API 31, Appium 3.1.0 and isolated Prosody fixtures. The new cases were run across
-separate batches. See [TESTING.md](TESTING.md) for the required fixtures.
+| TC-BACKUP-001–002 | [tests/test_backup_workflows.py](tests/test_backup_workflows.py) |
+| TC-MEDIA-001–003 | [tests/test_media_workflows.py](tests/test_media_workflows.py) |
+| TC-OMEMO-001–002 | [tests/test_omemo_workflows.py](tests/test_omemo_workflows.py) |
+| TC-ACCOUNT-001–002 | [tests/test_account_workflows.py](tests/test_account_workflows.py) |
+| TC-GROUP-001–002 | [tests/test_group_workflows.py](tests/test_group_workflows.py) |
+| TC-UI-001–002 | [tests/test_presentation_workflows.py](tests/test_presentation_workflows.py) |
+| TC-CALL-001–006 | [tests/test_call_workflows.py](tests/test_call_workflows.py) |
+| TC-CALL-007–009 | [tests/test_physical_call_workflows.py](tests/test_physical_call_workflows.py) |
+| TC-UPGRADE-001–002 | [tests/test_upgrade_workflows.py](tests/test_upgrade_workflows.py) |
+| TC-PUSH-001 | [tests/test_unifiedpush_workflows.py](tests/test_unifiedpush_workflows.py) |
+| TC-PGP-001–002 | [tests/test_openpgp_workflows.py](tests/test_openpgp_workflows.py) |
+| TC-XMPP-001–002 | [tests/test_xmpp_interop.py](tests/test_xmpp_interop.py) |
 
 P0: blocks essential messaging, access, or data integrity. P1: important release regression.
 Run P0 cases before release, then the P1 cases relevant to changed functionality.
@@ -106,6 +109,33 @@ a transport success alone does not satisfy these cases.
 
 The existing plain-text server helper cannot validate OMEMO. These are behavioral checks, not a
 cryptographic audit. Backup cases must use the formats and omissions advertised by the restore preview.
+
+## Audio and video calls
+
+| ID | Priority | Additional preconditions | Actions | Expected result |
+| --- | --- | --- | --- | --- |
+| TC-CALL-001 | P0 | Two online peers that can exchange call media | A calls B by audio, B answers, A hangs up | Both show a connected call with an advancing timer and can return to their chat after hang-up |
+| TC-CALL-002 | P0 | Two online peers with virtual cameras | A calls B by video, B answers, A turns its camera off and on, then hangs up | Both show local and remote video surfaces, A's camera control changes state, and both can return to their chat |
+| TC-CALL-003 | P1 | B can receive call notifications | B dismisses A's incoming audio call | A sees Busy and both can return to their chat |
+| TC-CALL-004 | P1 | B can receive call notifications | B dismisses A's incoming video call | B identifies it as a video call, A sees Busy, and both can return to their chat |
+| TC-CALL-005 | P1 | B can receive call notifications | A hangs up while B is receiving the audio call | Both leave the call screen and B's incoming call notification clears |
+| TC-CALL-006 | P1 | B can receive call notifications | A hangs up while B is receiving the video call | Both leave the call screen and B's incoming call notification clears |
+| TC-CALL-007 | P1 | B is a physical phone in an unlocked secondary QA profile with full-screen calls enabled | Lock B, place an audio call, answer from the locked screen, hang up | B shows the caller and Answer on the full-screen alert, both show a running call timer, and both return to their chat |
+| TC-CALL-008 | P1 | Same physical fixture, both devices have cameras enabled | Lock B, place a video call, answer from the locked screen, hang up | B identifies the caller and video call, both show local and remote video surfaces, and both return to their chat |
+| TC-CALL-009 | P1 | B is a physical phone in the secondary QA profile with call history visible | Send a marker, lock B, then cancel a ringing audio call before B answers | B's chat shows a newly recorded Missed call after the marker |
+| TC-CALL-010 | P1 | Two QA profiles, at least one on a physical device | During an audio call, have both participants say different short test phrases. During a video call, point each camera at a different test object and move it. | Each participant hears the other's complete phrase and sees the other camera update. Record results manually. |
+
+## Release upgrades, push and interoperability
+
+| ID | Priority | Additional preconditions | Actions | Expected result |
+| --- | --- | --- | --- | --- |
+| TC-UPGRADE-001 | P0 | Older signed Tatrak installed on a disposable QA emulator, newer release APK available | Record a chat message, PNG and unsent draft. Update in place and inspect the chat offline. | New version opens the original account and message, the draft is intact, and the PNG opens and saves byte for byte before reconnecting. Both peers exchange fresh messages afterward. |
+| TC-UPGRADE-002 | P0 | Baseline APK installed, newer APK for the same package available | Re-sign a temporary copy with a disposable key and attempt an in-place install | Android rejects the signer mismatch. The baseline version and its chat remain usable. |
+| TC-PUSH-001 | P1 | UP-Example registered with Tatrak as its distributor and a disposable HTTPS endpoint | Background UP-Example, POST a unique fixture to the gateway and open the notification shade | UP-Example displays that exact notification. The Tatrak process records delivery to the registered receiver. |
+| TC-PGP-001 | P1 | Both peers have each other's disposable public keys in OpenKeychain and publish their own keys | Enable OpenPGP, open the classic chat view, exchange unique messages | Both peers display the decrypted text with the message's encryption indicator. |
+| TC-PGP-002 | P1 | Sender has a published OpenPGP key and a third peer has no announced key | Try to send an OpenPGP message to the third peer and cancel the clear-text prompt | The warning appears, the draft remains in the composer and the third peer does not receive it. |
+| TC-XMPP-001 | P1 | Tatrak and a Slixmpp account have mutual subscriptions on the isolated server | Send a plain-text message from Slixmpp and reply through the app | The correct peers receive the exact expected text in each direction. |
+| TC-XMPP-002 | P1 | The same peers and the HTTP upload component | Upload a generated PNG from each client and retrieve it from the other | Each received PNG matches the file generated by its sender byte for byte. |
 
 ## Execution records
 

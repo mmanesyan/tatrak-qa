@@ -6,6 +6,34 @@ import pytest
 pytestmark = [pytest.mark.e2e, pytest.mark.messaging, pytest.mark.regression]
 
 
+def test_forward_delivers_only_to_the_selected_chat(third_chat, chat_pair):
+    """TC-MSG-007: forward an incoming message to the selected third participant."""
+    from selenium.webdriver.support.ui import WebDriverWait
+    from tests.support import accessibility, text_locator, unique_message
+
+    third, destination = third_chat
+    primary, original_sender, _ = chat_pair
+    body = unique_message("forward")
+    original_sender.send(body)
+    primary.message(body).click()
+    primary.tap_text("Forward")
+    primary.tap_text(destination)
+    primary.text(destination)
+    primary.composer()
+    WebDriverWait(primary.driver, primary.timeout).until(
+        lambda _: body in primary.composer().text,
+        message="The selected destination did not receive the original content in its composer",
+    )
+    primary.visible(accessibility("Send")).click()
+    third.message(body)
+
+    receipt = unique_message("after-forward")
+    third.send(receipt)
+    primary.message(receipt)
+    copies = original_sender.driver.find_elements(*text_locator(body))
+    assert sum(element.is_displayed() for element in copies) == 1, "The original sender received a forwarded copy"
+
+
 def test_reply_quote_links_to_the_selected_message(chat_pair):
     """TC-MSG-002: the reply quotes the chosen original and opens it on the peer."""
     from appium.webdriver.common.appiumby import AppiumBy

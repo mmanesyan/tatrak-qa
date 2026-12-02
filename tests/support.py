@@ -76,6 +76,30 @@ class EmulatorNetwork:
             self.changed = False
 
 
+class RuntimePermission:
+    """Temporarily change one app permission on a dedicated QA emulator."""
+
+    def __init__(self, serial, app, name):
+        self.serial = serial
+        self.app = app
+        self.name = f"android.permission.{name}"
+        assert self.shell("getprop", "ro.kernel.qemu") == "1", "Use a dedicated QA emulator"
+        status = self.shell("dumpsys", "package", app.package)
+        match = re.search(rf"(?m)^\s+{re.escape(self.name)}: granted=(true|false), flags=\[([^\]]*)\]", status)
+        assert match, f"Could not read the initial state of {self.name}"
+        self.granted = match[1] == "true"
+        self.user_fixed = "USER_FIXED" in {flag.strip() for flag in match[2].split("|")}
+
+    def shell(self, *args):
+        return subprocess.check_output(["adb", "-s", self.serial, "shell", *args], text=True, timeout=15).strip()
+
+    def set(self, granted):
+        self.shell("pm", "grant" if granted else "revoke", self.app.package, self.name)
+
+    def restore(self):
+        self.set(self.granted)
+
+
 class Tatrak:
     def __init__(self, driver, package: str, timeout: float):
         self.driver = driver
@@ -111,6 +135,18 @@ class Tatrak:
     def tap_text(self, value: str):
         self.text(value).click()
 
+    def scroll_to(self, label: str):
+        size = self.driver.get_window_size()
+        locator = (AppiumBy.XPATH, f"//*[@text={json.dumps(label, ensure_ascii=False)}]")
+        for _ in range(12):
+            if self.has(locator):
+                break
+            self.driver.execute_script("mobile: scrollGesture", {
+                "left": 10, "top": size["height"] // 5, "width": size["width"] - 20,
+                "height": size["height"] // 2, "direction": "down", "percent": 0.7,
+            })
+        return self.visible(locator)
+
     def resource(self, name: str):
         return self.visible((AppiumBy.ID, f"{self.package}:id/{name}"))
 
@@ -139,6 +175,45 @@ class Tatrak:
         self.open_chat_list()
         self.tap_text(contact_label)
         self.composer()
+
+    def select_chat_encryption(self, mode):
+        statuses = {
+            "Clear text": "Not encrypted",
+            "OMEMO": "Encrypted with OMEMO",
+            "OpenPGP": "Encrypted with OpenPGP",
+        }
+        assert mode in statuses
+        self.visible(accessibility("More options")).click()
+        previous = WebDriverWait(self.driver, self.timeout, poll_frequency=0.3).until(
+            lambda _: next((option for option, label in statuses.items() if self.has(text_locator(label))), None),
+            message="The conversation's encryption choice was not visible",
+        )
+        if previous == mode:
+            self.driver.press_keycode(4)
+        else:
+            self.tap_text(statuses[previous])
+            self.tap_text(mode)
+        return previous
+
+    def open_settings(self):
+        self.open_chat_list()
+        self.visible(accessibility("Open menu")).click()
+        self.tap_text("Settings")
+
+    def switch_preference(self, label, enabled):
+        title = self.text(label)
+        row = f'//*[@text="{label}"]/ancestor::*'
+        compose_toggle = (AppiumBy.XPATH, row + '[@checkable="true"][1]')
+        native_toggle = (AppiumBy.XPATH, row + '[.//android.widget.Switch][1]//android.widget.Switch')
+        locator = compose_toggle if self.has(compose_toggle) else native_toggle
+        checked = self.visible(locator).get_attribute("checked") == "true"
+        if checked != enabled:
+            title.click()
+            WebDriverWait(self.driver, self.timeout).until(
+                lambda _: (self.visible(locator).get_attribute("checked") == "true") == enabled,
+                message=f"Preference {label} did not change",
+            )
+        return checked
 
     def send(self, message: str):
         field = self.composer()

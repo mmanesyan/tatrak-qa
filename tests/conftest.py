@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import subprocess
 import uuid
 
 import pytest
@@ -17,6 +18,10 @@ def pytest_addoption(parser):
         ("primary-udid", None), ("peer-udid", None), ("login-udid", None), ("restore-udid", None),
         ("primary-contact", None), ("peer-contact", None), ("other-contact", None),
         ("other-peer-udid", None), ("other-peer-contact", None), ("first-account", None), ("second-account", None),
+        ("group-room", None), ("primary-nick", None), ("peer-nick", None),
+        ("replacement-peer-udid", None), ("first-account-jid", None),
+        ("baseline-apk", None), ("upgrade-apk", None), ("physical-peer-user", None),
+        ("interop-local-user", None), ("interop-app-user", None),
     ):
         group.addoption(f"--{name}", default=os.getenv("TATRAK_" + name.upper().replace("-", "_"), default))
     group.addoption("--ui-timeout", type=float, default=30)
@@ -27,7 +32,9 @@ def pytest_addoption(parser):
     group.addoption("--allow-emulator-network-toggle", action="store_true",
                     help="Allow selected cases to temporarily disable Wi-Fi and mobile data on a dedicated emulator")
     group.addoption("--allow-qa-server-restart", action="store_true",
-                    help="Allow TC-NET-003 to stop and start the dedicated local Prosody container")
+                    help="Allow server-recovery and upload tests to interrupt the dedicated local Prosody container")
+    group.addoption("--openpgp-fixtures", action="store_true",
+                    help="Use QA accounts with disposable OpenKeychain keys and published OpenPGP presence")
     group.addoption("--artifacts-dir", default="artifacts")
 
 
@@ -73,14 +80,13 @@ def session_factory(request):
 
     request.node.tatrak_sessions = []
 
-    def create(role: str, udid: str, port: int):
-        import subprocess
+    def create(role: str, udid: str, port: int, *, user_profile: int | None = None):
         state = subprocess.run(["adb", "-s", udid, "get-state"], capture_output=True,
                                text=True, timeout=15, check=False)
         if state.returncode or state.stdout.strip() != "device":
             pytest.fail(f"Android test device {udid!r} is unavailable: {state.stderr.strip()}", pytrace=False)
         package = request.config.getoption("--app-package")
-        options = UiAutomator2Options().load_capabilities({
+        capabilities = {
             "platformName": "Android", "appium:automationName": "UiAutomator2",
             "appium:udid": udid, "appium:deviceName": udid,
             "appium:appPackage": package,
@@ -90,7 +96,10 @@ def session_factory(request):
             "appium:forceAppLaunch": True, "appium:systemPort": port,
             "appium:newCommandTimeout": 180,
             "appium:printPageSourceOnFindFailure": False,
-        })
+        }
+        if user_profile is not None:
+            capabilities["appium:userProfile"] = user_profile
+        options = UiAutomator2Options().load_capabilities(capabilities)
         driver = webdriver.Remote(request.config.getoption("--appium-url"), options=options)
         request.node.tatrak_sessions.append((role, udid, driver))
         driver.implicitly_wait(0)
@@ -127,6 +136,42 @@ def other_contact(request):
     if contact == request.config.getoption("--primary-contact"):
         pytest.fail("--other-contact must identify a different disposable chat", pytrace=False)
     return contact
+
+
+@pytest.fixture
+def third_chat(request, session_factory, other_contact):
+    config = request.config
+    serial = config.getoption("--other-peer-udid")
+    if not serial:
+        pytest.skip("Configure --other-peer-udid for the third disposable chat participant")
+    assert serial not in {config.getoption("--primary-udid"), config.getoption("--peer-udid")}
+    third = session_factory("other-peer", serial, 8204)
+    third.open_chat(required(config, "--other-peer-contact"))
+    return third, other_contact
+
+
+@pytest.fixture
+def running_qa_server(request):
+    import json
+    from tests.test_server_reconnect import SERVER, XMPP_ADDRESS, podman, wait_for_xmpp, xmpp_port_open
+
+    if not request.config.getoption("--allow-qa-server-restart"):
+        pytest.skip("Interrupting the isolated server requires --allow-qa-server-restart")
+    container, = json.loads(podman("inspect", "--type", "container", SERVER))
+    assert container["ImageName"].split(":", 1)[0] == "localhost/tatrak-qa-prosody"
+    ports = container["HostConfig"]["PortBindings"]
+    assert ports.get("5222/tcp") == [{"HostIp": XMPP_ADDRESS[0], "HostPort": str(XMPP_ADDRESS[1])}]
+    assert container["State"]["Running"] and not container["State"]["Paused"] and xmpp_port_open(), (
+        "Start the isolated Prosody fixture first"
+    )
+    identifier = container["Id"]
+    yield identifier
+    state = json.loads(podman("inspect", "--format", "{{json .State}}", identifier))
+    if state["Paused"]:
+        podman("unpause", identifier)
+    elif not state["Running"]:
+        podman("start", identifier)
+    wait_for_xmpp(request, online=True)
 
 
 @pytest.fixture

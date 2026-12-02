@@ -75,8 +75,56 @@ Recorded on December 1, 2026, on the Tatrak 0.5.0 APK with Android 12/API 31 emu
 | TC-ACCOUNT-001 · Switch accounts and exchange separate messages with each peer | Passed | `artifacts/account-flow-results.xml` |
 
 The backup run used two messaging emulators and a fresh third emulator. Account isolation used a
-dual-account emulator and two peers. Attachment restoration and OMEMO key changes are listed as
-manual checks in the regression catalogue.
+dual-account emulator and two peers.
+
+## Regression catalogue completion
+
+This batch brought the suite to 46 cases. The December 2, 2026 validation used Tatrak 0.5.0, Appium
+and Android 12/API 31 emulators connected to the isolated local Prosody server. Results below come from
+targeted runs with different fixtures.
+
+| Case | Result | JUnit XML |
+| --- | --- | --- |
+| TC-MSG-007 · Forward to the selected chat | Passed | `artifacts/full-flow-ui.xml` |
+| TC-GROUP-001 · Group reply and sender history after restart | Passed | `artifacts/full-flow-final-api31.xml` |
+| TC-GROUP-002 · Mention the selected group participant | Passed | `artifacts/full-flow-retry.xml` |
+| TC-NOTIFY-002 · Mute one chat while another still notifies | Passed | `artifacts/full-flow-ui.xml` |
+| TC-MEDIA-002 · Deny microphone access, then record and play a voice message | Passed | `artifacts/full-flow-voice-playback.xml` |
+| TC-MEDIA-003 · Cancel a pending upload and send again | Passed | `artifacts/full-flow-retry.xml` |
+| TC-PERM-001 · Android notification permission | Skipped on API 31. Requires API 33 or newer. | `artifacts/full-flow-permissions.xml` |
+| TC-UI-001 · Theme and language changes preserve chat history | Passed | `artifacts/full-flow-emulator-checks.xml` |
+| TC-UI-002 · Rotation and larger font preserve a draft | Passed | `artifacts/full-flow-ui.xml` |
+| TC-ACCOUNT-002 · Disabled account keeps its history and stays out of write pickers | Passed | `artifacts/full-flow-account-complete.xml` |
+| TC-OMEMO-001 (media) · Encrypted upload and byte-for-byte recovery | Passed | `artifacts/full-flow-emulator-checks.xml` |
+| TC-OMEMO-002 · Cancel a new-device trust prompt without sending | Passed | `artifacts/full-flow-key-trust.xml` |
+| TC-BACKUP-001 (media) · Restore and open an attachment offline | Passed | `artifacts/full-flow-backup.xml` |
+
+## Audio and video calls
+
+All six call tests passed on December 2, 2026 with Tatrak 0.5.0, Android 12/API 31 QA emulators
+on the same virtual Wi-Fi, and the isolated Prosody server. The JUnit report is in
+`artifacts/call-workflows.xml`.
+
+| Scenario | Audio | Video |
+| --- | --- | --- |
+| Answer, connect, and hang up | TC-CALL-001 passed | TC-CALL-002 passed, including camera off/on |
+| Decline incoming call | TC-CALL-003 passed | TC-CALL-004 passed |
+| Hang up while ringing | TC-CALL-005 passed | TC-CALL-006 passed |
+
+## Release upgrade and independent XMPP client
+
+The suite now collects 62 automated cases. The following checks ran on December 2, 2026 with
+disposable accounts, Android 12/API 31 emulators, and the isolated Prosody server.
+
+| Case | Result | JUnit XML |
+| --- | --- | --- |
+| TC-UPGRADE-001 · Upgrade Tatrak 0.5.0 to 0.5.2 and open migrated data offline | Passed | `artifacts/release-upgrade-migration.xml` |
+| TC-UPGRADE-002 · Reject a distinct APK signer and retain the baseline chat | Passed | `artifacts/release-upgrade.xml` |
+| TC-XMPP-001 · Round-trip exact message text with Slixmpp | Passed | `artifacts/release-interop.xml` |
+| TC-XMPP-002 · Round-trip generated PNGs with Slixmpp | Passed | `artifacts/release-interop.xml` |
+| TC-CALL-007–010 · Locked-screen calls, missed-call history and physical media quality | Physical QA phone unavailable | `artifacts/release-external-fixtures.xml` for the automated cases |
+| TC-PUSH-001 · UnifiedPush delivery through Tatrak | Requires a registered UP-Example client and a disposable HTTPS endpoint | `artifacts/release-external-fixtures.xml` |
+| TC-PGP-001–002 · OpenPGP exchange and missing-key rejection | Requires configured OpenKeychain key fixtures | `artifacts/release-external-fixtures.xml` |
 
 ## Repeat the two-device suite
 

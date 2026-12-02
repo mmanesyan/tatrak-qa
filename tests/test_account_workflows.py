@@ -49,6 +49,7 @@ def test_selected_account_owns_the_chat_and_message(account_chats):
     second_account, second_contact, second_peer = second
 
     select_account(primary, "All accounts")
+
     primary.text(first_contact)
     primary.text(second_contact)
 
@@ -80,3 +81,91 @@ def test_selected_account_owns_the_chat_and_message(account_chats):
     primary.message(first_reply)
     assert not primary.has(text_locator(second_reply)), "The first chat displayed the second account's reply"
     select_account(primary, "All accounts")
+
+def toggle_account(app, jid, enabled):
+    from appium.webdriver.common.appiumby import AppiumBy
+    from selenium.webdriver.support.ui import WebDriverWait
+    from tests.support import accessibility
+
+    app.open_chat_list()
+    app.visible(accessibility("Open menu")).click()
+    app.tap_text("Manage accounts")
+    switch = (AppiumBy.XPATH, f'//*[@text="{jid}"]/following-sibling::*[@checkable="true"]')
+    toggle = app.visible(switch)
+    if (toggle.get_attribute("checked") == "true") != enabled:
+        toggle.click()
+        if not enabled:
+            app.text(f"Disable {jid}?")
+            app.tap_text("Disable")
+        WebDriverWait(app.driver, app.timeout).until(
+            lambda _: (app.visible(switch).get_attribute("checked") == "true") == enabled,
+            message=f"Account {jid} did not reach the requested enabled state",
+        )
+    app.driver.press_keycode(4)
+
+
+def test_disabled_account_retains_history_without_becoming_a_recipient(account_chats, request):
+    """TC-ACCOUNT-002: disabled account history stays accessible and write pickers exclude it."""
+    from appium.webdriver.common.appiumby import AppiumBy
+    from selenium.webdriver.support.ui import WebDriverWait
+    from tests.conftest import required
+    from tests.support import accessibility, text_locator, unique_message
+
+    primary, first, second = account_chats
+    first_account, first_contact, first_peer = first
+    _, second_contact, second_peer = second
+    jid = required(request.config, "--first-account-jid")
+    select_account(primary, first_account)
+    primary.open_chat(first_contact)
+    history = unique_message("before-account-disabled")
+    primary.send(history)
+    first_peer.message(history)
+    contacts_prompt = text_locator("Allow Tatrak to access your contacts?")
+    deny = (AppiumBy.XPATH, '//*[contains(@resource-id, ":id/permission_deny")]')
+
+    try:
+        toggle_account(primary, jid, False)
+        select_account(primary, first_account)
+        primary.open_chat_list()
+        primary.tap_text(first_contact)
+        primary.message(history)
+        primary.text("You have disabled this account")
+        assert not primary.has(accessibility("Send"))
+
+        primary.open_chat_list()
+        primary.visible(accessibility("New chat")).click()
+
+        def recipients_visible(_):
+            if primary.has(contacts_prompt):
+                primary.visible(deny).click()
+            return primary.has(text_locator(second_contact))
+
+        WebDriverWait(primary.driver, primary.timeout).until(
+            recipients_visible, message="New chat did not list the enabled account's contact",
+        )
+        assert not primary.has(text_locator(first_contact)), "New chat contains the disabled account's contact"
+        primary.driver.press_keycode(4)
+
+        select_account(primary, "All accounts")
+        primary.open_chat(second_contact)
+        content = unique_message("enabled-account-share-source")
+        second_peer.send(content)
+        primary.message(content).click()
+        primary.tap_text("Forward")
+        primary.text(second_contact)
+        assert not primary.has(text_locator(first_contact)), "The share picker can send through a disabled account"
+        primary.driver.press_keycode(4)
+
+        toggle_account(primary, jid, True)
+        select_account(primary, first_account)
+        primary.open_chat(first_contact)
+        primary.wait_hidden(text_locator("You have disabled this account"))
+        followup = unique_message("re-enabled-account")
+        primary.send(followup)
+        first_peer.message(followup)
+    finally:
+        if primary.has(contacts_prompt):
+            primary.visible(deny).click()
+        primary.restart()
+        toggle_account(primary, jid, True)
+        select_account(primary, "All accounts")

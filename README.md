@@ -1,7 +1,7 @@
 # Tatrak Android QA
 
 Standalone Python/pytest + Appium tests for the native Tatrak Android application.
-The suite contains **34 automated cases**. The original 12 passed on Tatrak 0.5.0,
+The suite contains **62 automated cases**. The original 12 passed on Tatrak 0.5.0,
 Android 12/API 31. See [run results and scope](RUN_RESULTS.md).
 
 - [Test cases](TEST_CASES.md): implemented smoke and regression assertions.
@@ -19,7 +19,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest --collect-only -q
 ```
 
-Collection lists 34 cases. A plain `pytest` run skips device tests. Passing `--run-e2e`
+Collection lists 62 cases. A plain `pytest` run skips device tests. Passing `--run-e2e`
 and configuring devices is required for real application checks.
 
 ## Application and device setup
@@ -64,10 +64,10 @@ source scripts/env.sh
   --primary-contact friend --peer-contact tester -v
 ```
 
-This runs messaging cases for the two configured accounts. Three cases require a second chat on
-the primary device, and three offline cases require explicit emulator network controls. Run login
-cases separately as described in [TESTING.md](TESTING.md). Tests preserve application data and
-leave generated messages in test chats.
+This runs messaging cases for the two configured accounts. Cases for forwarding and mute behavior
+also use a third peer. Offline cases require explicit emulator network controls. Run login cases
+separately as described in [TESTING.md](TESTING.md). Tests preserve application data and leave
+generated messages in test chats.
 Use dedicated test accounts only; credentials for login come from environment variables.
 
 ## Repository contents
