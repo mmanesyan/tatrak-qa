@@ -124,7 +124,11 @@ disposable accounts, Android 12/API 31 emulators, and the isolated Prosody serve
 | TC-XMPP-002 · Round-trip generated PNGs with Slixmpp | Passed | `artifacts/release-interop.xml` |
 | TC-CALL-007–010 · Locked-screen calls, missed-call history and physical media quality | Physical QA phone unavailable | `artifacts/release-external-fixtures.xml` for the automated cases |
 | TC-PUSH-001 · UnifiedPush delivery through Tatrak | Requires a registered UP-Example client and a disposable HTTPS endpoint | `artifacts/release-external-fixtures.xml` |
-| TC-PGP-001–002 · OpenPGP exchange and missing-key rejection | Requires configured OpenKeychain key fixtures | `artifacts/release-external-fixtures.xml` |
+| TC-PGP-001 · OpenPGP round trip with disposable OpenKeychain keys | Passed | `artifacts/release-openpgp-verified.xml` |
+| TC-PGP-002 · Missing-key warning leaves the draft unsent | Passed | `artifacts/release-openpgp-verified.xml` |
+
+The app checkout at `16a1fb69d` also passed all nine `UpdaterTest` unit tests, including the
+in-app signer-set rejection rule. Its Gradle output is in `artifacts/emulator-run/release-updater-unit.log`.
 
 ## Repeat the two-device suite
 
