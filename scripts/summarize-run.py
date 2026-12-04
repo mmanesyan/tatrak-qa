@@ -67,10 +67,10 @@ lines.extend([
     "History checks kept the network available. Text checks compare content, not font/glyph rendering. Encryption properties and receipt/duplicate guarantees are not asserted by this suite.",
     "The Android application source was not modified. Test harness changes were checked by a read-only review and real emulator reruns.", "",
     "## Repeat the two-device suite", "", "```sh", "source scripts/env.sh",
-    ".venv/bin/python -m pytest --run-e2e -m messaging \\",
+    ".venv/bin/python -m pytest --run-e2e tests/test_messaging.py tests/test_regression.py \\",
     "  --primary-udid emulator-5554 --peer-udid emulator-5556 \\",
     "  --primary-contact friend --peer-contact tester -v", "```", "",
     "This repeats eleven messaging/regression cases. Login requires a fresh dedicated installation and is run separately; see [TESTING.md](TESTING.md).",
 ])
-Path("RUN_RESULTS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+(directory / "initial-run-summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(f"Final evidence: {len(cases)} passed; {duration:.2f} seconds combined pytest time")
