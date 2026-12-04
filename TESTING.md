@@ -1,4 +1,4 @@
-# Running the Tatrak pytest smoke suite
+# Tatrak Android QA setup and execution
 
 This standalone QA workspace contains pytest + Appium tests for the native Android app in
 `Tatrak-dev/`. Python dependencies belong to this QA environment. The Android project's Gradle
@@ -19,15 +19,14 @@ From the QA workspace root, with the existing Appium server and emulators runnin
 ```sh
 source scripts/env.sh
 adb devices -l
-.venv/bin/python -m pytest --run-e2e -m messaging \
+.venv/bin/python -m pytest --run-e2e tests/test_messaging.py tests/test_regression.py \
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
   --primary-contact friend --peer-contact tester \
   --junitxml artifacts/messaging-results.xml -v
 ```
 
-This selects the two-device tests. Search and draft isolation cases that use a second chat need
-`--other-contact`. Offline cases need `--allow-emulator-network-toggle`. Server restart needs
-`--allow-qa-server-restart`. First-login and backup tests use separate initial-state installations.
+This selects the eleven original messaging and regression cases. First-login and backup tests use
+separate initial-state installations.
 After stopping the environment, start the existing server with `podman start tatrak-qa-prosody`,
 start A/B with `bash scripts/start-emulators.sh`, and run Appium in another terminal after sourcing
 `scripts/env.sh`: `appium --address 127.0.0.1 --port 4723`.
@@ -69,6 +68,13 @@ different UiAutomator2 system ports for its two simultaneous sessions. Run this 
 pytest-xdist is not configured.
 
 ## Prepare the test environment
+
+From the QA repository root, clone the Android source into `Tatrak-dev/` for its local server
+container definition.
+
+```bash
+git clone https://github.com/CyberHayq/Tatrak.git Tatrak-dev
+```
 
 1. Start the test Prosody server using the commands below.
    The container definitions are in `Tatrak-dev/tools/test-server/`.
@@ -115,19 +121,22 @@ unexpected dialogs intentionally fail for inspection.
 .venv/bin/python -m pytest -q
 
 # Original two-device smoke checks. Replace serials and contact names with your test fixtures.
-.venv/bin/python -m pytest --run-e2e -m 'messaging and not regression' \
+.venv/bin/python -m pytest --run-e2e tests/test_messaging.py \
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
   --primary-contact friend --peer-contact tester -v
 
 # Messaging regression checks using the same two-device fixtures.
-.venv/bin/python -m pytest --run-e2e -m regression \
+.venv/bin/python -m pytest --run-e2e tests/test_regression.py \
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
   --primary-contact friend --peer-contact tester -v
 ```
 
-Use `-m messaging` to select all two-device cases. The extra chat cases for search scope, global
-search, and draft isolation need a visible, unarchived one-to-one chat with a different disposable
-contact on the primary device. Pass its unique display name as `--other-contact` or
+Use the workflow-specific sections below to run additional suites. The `messaging` marker also
+selects tests that need more fixtures or explicit network and server options. The `regression`
+marker spans multiple workflows, including backup, calls, upgrades, and XMPP interop.
+
+Search scope, global search, and draft isolation need a visible, unarchived one-to-one chat with
+a different disposable contact on the primary device. Pass its unique display name as `--other-contact` or
 `TATRAK_OTHER_CONTACT`. Both chats must be ready to send without trust or first-contact prompts.
 Keep both test chats' composers empty for draft and search cases.
 Draft cleanup removes only generated drafts. Archive cases restore the chat to the main list, including

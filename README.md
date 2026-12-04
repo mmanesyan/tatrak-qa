@@ -1,81 +1,55 @@
-# Tatrak Android QA
+# Tatrak Android QA Automation
 
-Standalone Python/pytest + Appium tests for the native Tatrak Android application.
-The suite contains **62 automated cases**. The original 12 passed on Tatrak 0.5.0,
-Android 12/API 31. See [run results and scope](RUN_RESULTS.md).
+End-to-end test automation for Tatrak, a native Android XMPP messaging app. The suite uses **Python, pytest, Appium, UiAutomator2, and ADB** to verify behavior across two or more Android clients, an isolated Prosody server, and an independent XMPP client.
 
-- [Test cases](TEST_CASES.md): implemented smoke and regression assertions.
-- [Regression catalogue](REGRESSION_CASES.md): prioritized cases and their automation status.
-- [Setup and execution](TESTING.md): SDK, emulators, accounts, Appium and run commands.
-- [Appium environment](setup/appium-environment.md) and [test chat fixtures](setup/test-chat-fixtures.md).
+The suite collects **62 automated test cases**. The first Android 12 emulator run passed all **12 cases** it executed. Later targeted runs recorded passes for audio and video calls, backup and restore, release migration, and text and attachment exchange with Slixmpp. The [run report](RUN_RESULTS.md) lists the outcomes, environment, and cases that still require additional fixtures.
 
-## Python setup
+## Code samples
 
-Requires Python 3.10 or newer. From this repository root:
+| Scenario | What the test verifies | Code |
+| --- | --- | --- |
+| Two-device messaging | Each device receives the other device’s message, and delivered history survives an app restart. | [Messaging smoke tests](tests/test_messaging.py) |
+| Message content | Armenian and Cyrillic text, emoji sequences, multiline messages, punctuation, and long text survive delivery. | [Parameterized regression tests](tests/test_regression.py) |
+| Backup and recovery | A wrong password and a corrupt backup are rejected. A valid backup restores history and an attachment offline. | [Backup workflow](tests/test_backup_workflows.py) |
+| Release upgrade | A signed upgrade preserves account and chat data, and Android rejects an APK signed by a different key. | [Upgrade tests](tests/test_upgrade_workflows.py) |
+| XMPP interoperability | Tatrak and Slixmpp exchange exact message text and compare attachment bytes in both directions. | [Interop tests](tests/test_xmpp_interop.py) |
 
-```sh
+## Test design
+
+- [Pytest fixtures](tests/conftest.py) require explicit device serials and give each UiAutomator2 session its own port so both clients can run together.
+- [Shared UI helpers](tests/support.py) use explicit waits and exact native text comparisons. Unique message bodies let each test identify its own data in an existing chat.
+- On failure with a live device session, the suite captures a screenshot, UI hierarchy, and Logcat for each device. JUnit XML is available through pytest’s `--junitxml` option. See the [failure evidence guide](TESTING.md#failure-evidence).
+
+## Verify the suite without an emulator
+
+From the repository root, use Python 3.10 or newer. The recorded runs and CI configuration use Python 3.13.
+
+```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-test.lock
-.venv/bin/python -m pytest --collect-only -q
+.venv/bin/python -m pytest --collect-only --strict-markers -q
+.venv/bin/python -m pytest --strict-markers -q
 ```
 
-Collection lists 62 cases. A plain `pytest` run skips device tests. Passing `--run-e2e`
-and configuring devices is required for real application checks.
+Collection lists the 62 cases. The second pytest command reports the device tests as skipped because they require `--run-e2e`. The [GitHub Actions workflow](.github/workflows/qa-checks.yml) runs these same checks on push and pull requests without an Android device.
 
-## Application and device setup
+## Run the two-device smoke tests
 
-The Tatrak Android source is a separate checkout, excluded from this repository:
+Follow the [setup and execution guide](TESTING.md) to install the Tatrak APK, start Appium and Prosody, and prepare two Android emulators with disposable accounts and a mutual chat. Substitute your actual device serials and chat names.
 
-```sh
-git clone https://github.com/CyberHayq/Tatrak.git Tatrak-dev
-```
-
-Install a compatible Tatrak APK on the test devices. Two signed-in devices with distinct disposable
-accounts and visible mutual chats are required for messaging. First-login validation uses a separate
-initial-state installation. Full fixture instructions are in [TESTING.md](TESTING.md).
-
-For the locally installed tooling, source `scripts/env.sh`. On another machine, configure
-`ANDROID_HOME` and `JAVA_HOME` to your SDK and JDK before sourcing it; local `.tools/` installations
-take precedence when present. Android Emulator hardware acceleration must be available.
-
-## Appium setup
-
-The tested server version and its npm dependency tree are recorded under `tooling/appium/`.
-Node.js must satisfy the Appium 3.1.0 engine requirement; Node 22.22.0 was used in the recorded run.
-
-```sh
-mkdir -p .tools/appium
-cp tooling/appium/package.json tooling/appium/package-lock.json .tools/appium/
-npm ci --prefix .tools/appium --no-audit --no-fund
+```bash
 source scripts/env.sh
-appium driver install uiautomator2@5.0.6
-appium driver doctor uiautomator2
-appium --address 127.0.0.1 --port 4723
-```
-
-## Run the two-device suite
-
-With the server, Appium and configured devices running:
-
-```sh
-source scripts/env.sh
-.venv/bin/python -m pytest --run-e2e -m messaging \
+.venv/bin/python -m pytest --run-e2e tests/test_messaging.py \
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
-  --primary-contact friend --peer-contact tester -v
+  --primary-contact friend --peer-contact tester \
+  --junitxml artifacts/messaging-smoke.xml -v
 ```
 
-This runs messaging cases for the two configured accounts. Cases for forwarding and mute behavior
-also use a third peer. Offline cases require explicit emulator network controls. Run login cases
-separately as described in [TESTING.md](TESTING.md). Tests preserve application data and leave
-generated messages in test chats.
-Use dedicated test accounts only; credentials for login come from environment variables.
+The smoke run sends a message in each direction and verifies chat history after an app restart. First login uses a separate installation. Other workflows have their own fixture requirements in the guide.
 
-## Repository contents
+## Test documentation
 
-`tests/` contains the tests, fixtures and UI helpers. `scripts/` contains emulator, fixture,
-download and reporting helpers. Python dependency versions are in `requirements-test.lock`;
-`requirements-test.txt` records direct dependency ranges for deliberate refreshes.
-
-SDKs, emulators, APKs, virtual environments, the Android checkout, Orca and raw artifacts are excluded
-by `.gitignore`. `RUN_RESULTS.md` records the observed result; its evidence files remain local or can
-be shared separately as CI artifacts. Logs and screenshots can contain test messages and account details.
+- [Smoke and regression cases](TEST_CASES.md) describe the steps and expected results for the original suite.
+- [Regression catalogue](REGRESSION_CASES.md) maps prioritized scenarios to automated and manual coverage.
+- [Recorded results](RUN_RESULTS.md) give the tested APK and Android versions, case outcomes, and evidence paths.
+- [Appium setup](setup/appium-environment.md) and [test chat fixtures](setup/test-chat-fixtures.md) document the local tooling and test accounts.

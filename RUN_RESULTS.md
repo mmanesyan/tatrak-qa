@@ -1,13 +1,19 @@
-# Tatrak emulator test results
+# Tatrak Android QA run results
 
-Recorded: 2026-11-25 11:46 UTC.
+The suite collects 62 automated cases. The results below come from targeted runs with
+different devices, account fixtures, and APK versions. Each table reports outcomes for
+the named cases. Some reports also contain earlier failures or skips for other cases.
 
-**Final result: 12 passed, 0 failed, 0 errors, 0 skipped.**
+## Initial smoke and regression run
+
+Recorded on November 25, 2026 at 11:46 UTC.
+
+**12 passed, 0 failed, 0 errors, 0 skipped.**
 
 The result combines one clean-install login case, two messaging smoke cases and nine regression cases.
 Combined pytest suite time: 173.52 seconds; SDK downloads and environment setup are excluded.
 
-## Environment
+### Environment
 
 - Tatrak release APK: 0.5.0, versionCode 5000503, x86_64; minimum API 26, target API 37.
 - APK SHA-256: `0027694ee8d041a07c6b91dc995e4dd8ef66df8d79fd0b3d92546b85d9e63907`.
@@ -19,7 +25,7 @@ Combined pytest suite time: 173.52 seconds; SDK downloads and environment setup 
 - Appium 3.1.0, UiAutomator2 5.0.6, Python 3.13.13, pytest 9.2.0.
 - Prosody 13.0.1 in dedicated `tatrak-qa-prosody`; disposable tester, friend and qa-login accounts.
 
-## Executed cases
+### Executed cases
 
 | Test | Result |
 | --- | --- |
@@ -36,7 +42,7 @@ Combined pytest suite time: 173.52 seconds; SDK downloads and environment setup 
 | `tests.test_regression::test_draft_survives_leaving_conversation` | Passed |
 | `tests.test_regression::test_empty_composer_has_no_send_action` | Passed |
 
-## Evidence
+### Evidence
 
 Evidence paths below refer to local files or separately shared CI artifacts; raw artifacts are excluded from Git.
 
@@ -46,20 +52,21 @@ Evidence paths below refer to local files or separately shared CI artifacts; raw
 - Final regression log: `artifacts/emulator-run/regression-final.log`
 - Primary emulator screenshot: `artifacts/emulator-run/chat-A.png`
 
-## Setup and harness corrections
+### Setup and harness corrections
 
 Initial SwiftShader/Vulkan emulator startup crashed before Android booted; software rendering with Vulkan disabled booted successfully.
 Early login attempts reached the app but failed the test's avatar/main-screen selectors. The harness now scopes Skip to the avatar activity and uses the New chat accessibility action as the list sentinel.
 Escaped UiSelector string searches failed for newlines/Unicode while the actual native text remained intact. Message assertions now compare exact TextView values, excluding unsent composer text.
 Local certificate trust during clean login was bootstrapped using an explicit SHA-256 pin checked against the certificate dialog. Unknown certificates are not accepted by default.
-Initial failure logs and artifacts remain available; only the three final XML files named above contribute to the final result.
+The combined JUnit report merges the final login, smoke, and regression XML files. The [report
+script](scripts/summarize-run.py) writes the combined XML and a Markdown summary under
+`artifacts/emulator-run/`.
 
-## Scope and limits
+### Scope and limits
 
-This validates the twelve implemented cases on API 31, the release APK and the recorded fixtures. It is not a complete release certification.
-Other Android versions, physical devices, alternate themes/locales, offline recovery, media, notification flows, multi-account isolation, backup restore and the remaining regression catalogue were not exercised.
-History checks kept the network available. Text checks compare content, not font/glyph rendering. Encryption properties and receipt/duplicate guarantees are not asserted by this suite.
-The Android application source was not modified. Test harness changes were checked by a read-only review and real emulator reruns.
+This initial run covers one release APK on API 31 with the fixtures above. History checks kept
+the network available, and text checks compared message content. Later runs below expanded
+coverage to offline recovery, media, account isolation, backups, and other workflows.
 
 ## Additional full-flow checks
 
@@ -134,7 +141,7 @@ in-app signer-set rejection rule. Its Gradle output is in `artifacts/emulator-ru
 
 ```sh
 source scripts/env.sh
-.venv/bin/python -m pytest --run-e2e -m messaging \
+.venv/bin/python -m pytest --run-e2e tests/test_messaging.py tests/test_regression.py \
   --primary-udid emulator-5554 --peer-udid emulator-5556 \
   --primary-contact friend --peer-contact tester -v
 ```
