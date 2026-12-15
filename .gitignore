@@ -21,3 +21,6 @@ artifacts/
 /setup/*
 !/setup/appium-environment.md
 !/setup/test-chat-fixtures.md
+
+# Editor settings
+.idea/
